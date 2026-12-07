@@ -13,8 +13,8 @@ android {
         applicationId = "au.com.harcourtapples.bopro"
         minSdk        = 24
         targetSdk     = 35
-        versionCode   = 16
-        versionName   = "1.6.3"
+        versionCode   = 17
+        versionName   = "1.7.0"
     }
 
     buildTypes {
@@ -64,6 +64,8 @@ dependencies {
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
+
+    implementation(libs.androidx.work.runtime.ktx)
 
     debugImplementation(libs.androidx.ui.tooling)
 }
