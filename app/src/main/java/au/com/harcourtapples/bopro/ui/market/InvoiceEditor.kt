@@ -298,14 +298,14 @@ private fun LineCard(line: MarketLine, onChange: ((MarketLine) -> MarketLine) ->
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Field(BuyUnit.plural(line.buyUnit, 2.0), line.cartons, KeyboardType.Decimal, Modifier.weight(1f)) { v ->
+                Field(BuyUnit.plural(line.buyUnit, 2.0).ifEmpty { "Qty" }, line.cartons, KeyboardType.Decimal, Modifier.weight(1f)) { v ->
                     onChange { it.copy(cartons = v) }
                 }
                 Field("Size ${line.basis}", line.size, KeyboardType.Decimal, Modifier.weight(1f)) { v ->
                     // A dec is always ten: typing over it changes nothing.
                     onChange { if (BuyUnit.fixedSize(it.buyUnit) == null) it.copy(size = v) else it }
                 }
-                Field("${line.buyUnit} $" + if (line.taxRate > 0) " ex" else "", line.price,
+                Field("${BuyUnit.word(line.buyUnit)} $" + if (line.taxRate > 0) " ex" else "", line.price,
                     KeyboardType.Decimal, Modifier.weight(1.2f)) { v -> onChange { it.copy(price = v) } }
             }
             if (cost != null) Text(

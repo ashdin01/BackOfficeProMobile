@@ -84,9 +84,9 @@ object MarketPricing {
         if (num(invoice.total) == null) out += "Enter the invoice total."
         if (invoice.lines.isEmpty()) out += "Add at least one item."
         invoice.lines.forEach { l ->
-            if ((num(l.cartons) ?: 0.0) <= 0) out += "${l.description}: enter how many ${BuyUnit.plural(l.buyUnit, 2.0).lowercase()}."
-            if ((num(l.size) ?: 0.0) <= 0) out += "${l.description}: enter what a ${l.buyUnit.lowercase()} holds."
-            if ((num(l.price) ?: -1.0) < 0) out += "${l.description}: enter the price per ${l.buyUnit.lowercase()}."
+            if ((num(l.cartons) ?: 0.0) <= 0) out += "${l.description}: enter the quantity."
+            if ((num(l.size) ?: 0.0) <= 0) out += "${l.description}: enter what a ${BuyUnit.word(l.buyUnit).lowercase()} holds."
+            if ((num(l.price) ?: -1.0) < 0) out += "${l.description}: enter the price per ${BuyUnit.word(l.buyUnit).lowercase()}."
             if (l.barcode != null && l.sell != null && (num(l.sell) ?: 0.0) <= 0)
                 out += "${l.description}: check the sell price."
         }

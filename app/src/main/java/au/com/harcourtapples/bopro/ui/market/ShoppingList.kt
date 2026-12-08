@@ -23,11 +23,30 @@ import au.com.harcourtapples.bopro.repository.MarketList
 import au.com.harcourtapples.bopro.repository.MarketOrders
 import au.com.harcourtapples.bopro.repository.MarketPricing
 import au.com.harcourtapples.bopro.repository.MarketRepository
+import java.text.SimpleDateFormat
+import java.util.Locale
+
+/** "Past 7 days: 1.23 kg" or "Past 7 days: x26 ea"; empty when not known. */
+private fun soldText(barcode: String?, data: MarketData?): String {
+    val product = data?.products?.find { it.barcode == barcode } ?: return ""
+    val sold = product.sold7d ?: return ""
+    val amount = if (product.basis == "kg") "${String.format(Locale.US, "%.2f", sold)} kg"
+                 else "x${MarketPricing.qty(sold)} ea"
+    return "Past 7 days: $amount"
+}
+
+private fun shortDate(iso: String?): String = try {
+    SimpleDateFormat("EEE d MMM", Locale.US).format(SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(iso!!)!!)
+} catch (_: Exception) { iso ?: "" }
+
+/** "Sales: Wed 2 Dec to Tue 8 Dec" — the 7 days before the figures were fetched. */
+private fun salesPeriod(data: MarketData?): String =
+    if (data?.salesTo == null) "" else "Sales: ${shortDate(data.salesFrom)} to ${shortDate(data.salesTo)}"
 
 /** "1 Bin", "3 Trays": named from how the product was last bought. */
 internal fun amount(wanted: MarketWanted, count: Double, data: MarketData?): String {
     val unit = data?.products?.find { it.barcode == wanted.barcode }?.buyUnit ?: "Carton"
-    return "${MarketPricing.qty(count)} ${BuyUnit.plural(unit, count)}"
+    return "${MarketPricing.qty(count)} ${BuyUnit.plural(unit, count)}".trimEnd()
 }
 
 /** The list tab: still to buy, bought, and not buying today. */
@@ -38,6 +57,12 @@ internal fun ShoppingListTab(repo: MarketRepository, trip: MarketTrip, data: Mar
     val skipped = trip.list.filter { it.skipped }
 
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 16.dp)) {
+        if (data?.salesTo != null) item {
+            Text(
+                salesPeriod(data), style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(start = 16.dp, top = 8.dp)
+            )
+        }
         if (trip.list.isEmpty()) item {
             Text("Nothing on the list yet. Make it in the shop before you leave.", Modifier.padding(16.dp))
         }
@@ -48,10 +73,12 @@ internal fun ShoppingListTab(repo: MarketRepository, trip: MarketTrip, data: Mar
                 headlineContent = { Text(w.description, fontWeight = FontWeight.Medium) },
                 supportingContent = {
                     val from = MarketOrders.orderedFrom(w.barcode, data)
+                    val sold = soldText(w.barcode, data)
                     Text(
                         amount(w, MarketList.remaining(w, trip), data) +
                             (if (done > 0) "  (${MarketPricing.qty(done)} of ${w.cartons} bought)" else "") +
-                            (if (from.isNotEmpty()) "\nOrdered: $from" else "")
+                            (if (from.isNotEmpty()) "\nOrdered: $from" else "") +
+                            (if (sold.isNotEmpty()) "\n$sold" else "")
                     )
                 },
                 trailingContent = { TextButton(onClick = { repo.setSkipped(w, true) }) { Text("Not buying") } }
@@ -129,13 +156,17 @@ internal fun ListBuilder(repo: MarketRepository, trip: MarketTrip, data: MarketD
                 value = query, onValueChange = { query = it }, singleLine = true,
                 label = { Text("Search") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
             )
+            if (data?.salesTo != null) Text(
+                salesPeriod(data), style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
             LazyColumn {
                 items(shown, key = { it.barcode }) { p ->
                     val count = trip.list.find { it.barcode == p.barcode }?.cartons ?: 0
-                    CounterRow("${p.description}  (${p.buyUnit})", count) { repo.setWanted(p.barcode, p.description, it) }
+                    CounterRow(if (p.buyUnit == "-") p.description else "${p.description}  (${p.buyUnit})", count, soldText(p.barcode, data)) { repo.setWanted(p.barcode, p.description, it) }
                 }
                 if (q.isEmpty()) items(typedIn) { w ->
-                    CounterRow(w.description, w.cartons) { repo.setWanted(null, w.description, it) }
+                    CounterRow(w.description, w.cartons, "") { repo.setWanted(null, w.description, it) }
                 }
                 if (q.isNotEmpty()) item {
                     TextButton(onClick = { repo.setWanted(null, q, 1); query = "" }) {
@@ -148,8 +179,10 @@ internal fun ListBuilder(repo: MarketRepository, trip: MarketTrip, data: MarketD
 }
 
 @Composable
-private fun CounterRow(name: String, count: Int, onChange: (Int) -> Unit) {
+private fun CounterRow(name: String, count: Int, detail: String, onChange: (Int) -> Unit) {
+    val detailText: (@Composable () -> Unit)? = if (detail.isNotEmpty()) { { Text(detail) } } else null
     ListItem(
+        supportingContent = detailText,
         headlineContent = { Text(name, fontWeight = if (count > 0) FontWeight.Bold else FontWeight.Normal) },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {

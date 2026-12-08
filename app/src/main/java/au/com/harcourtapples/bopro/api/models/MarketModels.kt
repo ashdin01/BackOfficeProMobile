@@ -6,6 +6,8 @@ import com.google.gson.annotations.SerializedName
 
 data class MarketData(
     @SerializedName("as_of")        val asOf: String = "",
+    @SerializedName("sales_from")   val salesFrom: String? = null,
+    @SerializedName("sales_to")     val salesTo: String? = null,
     val sellers: List<MarketSeller> = emptyList(),
     @SerializedName("vendor_names") val vendorNames: List<String> = emptyList(),
     val products: List<MarketProduct> = emptyList(),
@@ -51,7 +53,8 @@ data class MarketProduct(
     val market: Boolean = false,
     @SerializedName("carton_size") val cartonSize: Double = 0.0,
     @SerializedName("buy_unit")    val buyUnit: String = "Carton",
-    @SerializedName("supplier_id") val supplierId: Int = 0     // default supplier
+    @SerializedName("supplier_id") val supplierId: Int = 0,    // default supplier
+    @SerializedName("sold_7d")     val sold7d: Double? = null  // kg or each; null: unknown
 )
 
 // ── What is typed on the phone (kept as text so half-typed values survive) ───
