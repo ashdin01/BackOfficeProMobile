@@ -54,7 +54,8 @@ data class MarketProduct(
     @SerializedName("carton_size") val cartonSize: Double = 0.0,
     @SerializedName("buy_unit")    val buyUnit: String = "Carton",
     @SerializedName("supplier_id") val supplierId: Int = 0,    // default supplier
-    @SerializedName("sold_7d")     val sold7d: Double? = null  // kg or each; null: unknown
+    @SerializedName("sold_7d")     val sold7d: Double? = null, // kg or each; null: unknown
+    val group: String = ""                                     // product group, may be none
 )
 
 // ── What is typed on the phone (kept as text so half-typed values survive) ───

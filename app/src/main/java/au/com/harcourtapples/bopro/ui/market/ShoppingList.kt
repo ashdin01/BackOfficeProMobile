@@ -19,6 +19,7 @@ import au.com.harcourtapples.bopro.api.models.MarketData
 import au.com.harcourtapples.bopro.api.models.MarketTrip
 import au.com.harcourtapples.bopro.api.models.MarketWanted
 import au.com.harcourtapples.bopro.repository.BuyUnit
+import au.com.harcourtapples.bopro.repository.MarketGroups
 import au.com.harcourtapples.bopro.repository.MarketList
 import au.com.harcourtapples.bopro.repository.MarketOrders
 import au.com.harcourtapples.bopro.repository.MarketPricing
@@ -67,7 +68,9 @@ internal fun ShoppingListTab(repo: MarketRepository, trip: MarketTrip, data: Mar
             Text("Nothing on the list yet. Make it in the shop before you leave.", Modifier.padding(16.dp))
         }
         if (toBuy.isNotEmpty()) item { Heading("STILL TO BUY (${toBuy.size})") }
-        items(toBuy) { w ->
+        MarketGroups.grouped(toBuy, data, { it.barcode }, { it.description }).forEach { (group, wantedItems) ->
+        item { GroupHeading(group) }
+        items(wantedItems) { w ->
             val done = MarketList.bought(w, trip)
             ListItem(
                 headlineContent = { Text(w.description, fontWeight = FontWeight.Medium) },
@@ -85,6 +88,7 @@ internal fun ShoppingListTab(repo: MarketRepository, trip: MarketTrip, data: Mar
             )
             HorizontalDivider()
         }
+        }
         if (bought.isNotEmpty()) item { Heading("BOUGHT (${bought.size})") }
         items(bought) { w -> DoneRow(w, "✓ " + amount(w, MarketList.bought(w, trip), data)) }
         if (skipped.isNotEmpty()) item { Heading("NOT BUYING (${skipped.size})") }
@@ -101,6 +105,14 @@ private fun Heading(text: String) {
     Text(
         text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp)
+    )
+}
+
+@Composable
+private fun GroupHeading(name: String) {
+    Text(
+        name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 2.dp)
     )
 }
 
@@ -130,7 +142,11 @@ internal fun ListBuilder(repo: MarketRepository, trip: MarketTrip, data: MarketD
         if (q.isEmpty()) products.filter { it.market }
         else products.filter { matches(it, q) }.sortedByDescending { it.market }.take(80)
     }
-    val typedIn = trip.list.filter { it.barcode == null }
+    // Typed-in items have no product, so they sit with the ungrouped ones at the end.
+    val typedIn = if (q.isEmpty()) trip.list.filter { it.barcode == null } else emptyList()
+    val rows = shown.map { Triple<String?, String, String>(it.barcode, it.description, it.buyUnit) } +
+        typedIn.map { Triple<String?, String, String>(null, it.description, "-") }
+    val sections = MarketGroups.grouped(rows, data, { it.first }, { it.second })
 
     Scaffold(
         topBar = {
@@ -161,12 +177,16 @@ internal fun ListBuilder(repo: MarketRepository, trip: MarketTrip, data: MarketD
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
             LazyColumn {
-                items(shown, key = { it.barcode }) { p ->
-                    val count = trip.list.find { it.barcode == p.barcode }?.cartons ?: 0
-                    CounterRow(if (p.buyUnit == "-") p.description else "${p.description}  (${p.buyUnit})", count, soldText(p.barcode, data)) { repo.setWanted(p.barcode, p.description, it) }
-                }
-                if (q.isEmpty()) items(typedIn) { w ->
-                    CounterRow(w.description, w.cartons, "") { repo.setWanted(null, w.description, it) }
+                sections.forEach { (group, members) ->
+                    item { GroupHeading(group) }
+                    items(members) { (barcode, description, buyUnit) ->
+                        val count = if (barcode != null) trip.list.find { it.barcode == barcode }?.cartons ?: 0
+                                    else typedIn.find { it.description == description }?.cartons ?: 0
+                        CounterRow(
+                            if (buyUnit == "-") description else "$description  ($buyUnit)",
+                            count, soldText(barcode, data)
+                        ) { repo.setWanted(barcode, description, it) }
+                    }
                 }
                 if (q.isNotEmpty()) item {
                     TextButton(onClick = { repo.setWanted(null, q, 1); query = "" }) {
