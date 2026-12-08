@@ -85,6 +85,17 @@ interface ApiService {
     @POST("api/v1/warehouse-order/submit")
     suspend fun submitWarehouseOrder(@Body request: SubmitWarehouseOrderRequest): Response<SubmitWarehouseOrderResponse>
 
+    // ── Market buying ──────────────────────────────────────────────────────────
+
+    @GET("api/v1/market/data")
+    suspend fun getMarketData(): Response<MarketData>
+
+    @POST("api/v1/market/invoices")
+    suspend fun postMarketInvoice(@Body request: MarketInvoiceRequest): Response<MarketInvoiceResponse>
+
+    @POST("api/v1/market/price-changes")
+    suspend fun postMarketPriceChanges(@Body request: MarketReportRequest): Response<MarketReportResponse>
+
     // ── Stock check / adjust ───────────────────────────────────────────────────
 
     @GET("api/v1/stock/{barcode}")

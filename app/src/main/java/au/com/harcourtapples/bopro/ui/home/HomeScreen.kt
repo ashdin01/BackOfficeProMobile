@@ -1,6 +1,8 @@
 package au.com.harcourtapples.bopro.ui.home
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Inventory
 import androidx.compose.material.icons.filled.Inventory2
@@ -8,6 +10,7 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -23,6 +26,7 @@ fun HomeScreen(
     onReceive: () -> Unit,
     onOrderPrep: () -> Unit,
     onWarehouseOrder: () -> Unit,
+    onMarket: () -> Unit,
     onStockCheck: () -> Unit,
     onSettings: () -> Unit
 ) {
@@ -41,8 +45,9 @@ fun HomeScreen(
         Column(
             Modifier
                 .padding(padding)
-                .padding(24.dp)
-                .fillMaxSize(),
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)
         ) {
@@ -81,6 +86,14 @@ fun HomeScreen(
                 title = "Prepare Order",
                 description = "Pick a supplier, count what's on hand,\nand build a market order from min/max levels.",
                 onClick = onOrderPrep,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            FeatureCard(
+                icon = { Icon(Icons.Default.Storefront, null, modifier = Modifier.size(40.dp)) },
+                title = "Market Buying",
+                description = "Enter market invoices: stock, cost and sell\nprices. Works without signal.",
+                onClick = onMarket,
                 modifier = Modifier.fillMaxWidth()
             )
 

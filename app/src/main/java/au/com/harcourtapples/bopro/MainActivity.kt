@@ -11,6 +11,7 @@ import androidx.navigation.compose.rememberNavController
 import au.com.harcourtapples.bopro.api.ApiClient
 import au.com.harcourtapples.bopro.api.models.Supplier
 import au.com.harcourtapples.bopro.ui.home.HomeScreen
+import au.com.harcourtapples.bopro.ui.market.MarketScreen
 import au.com.harcourtapples.bopro.ui.orderprep.prep.OrderPrepScreen
 import au.com.harcourtapples.bopro.ui.warehouse.WarehouseOrderScreen
 import au.com.harcourtapples.bopro.ui.orderprep.suppliers.SupplierListScreen
@@ -58,6 +59,7 @@ class MainActivity : ComponentActivity() {
                             onReceive    = { nav.navigate("receive/list") },
                             onOrderPrep  = { nav.navigate("orderprep/suppliers") },
                             onWarehouseOrder = { nav.navigate("warehouse/order") },
+                            onMarket     = { nav.navigate("market") },
                             onStockCheck = { nav.navigate("stock/check") },
                             onSettings   = { nav.navigate("settings") }
                         )
@@ -129,6 +131,13 @@ class MainActivity : ComponentActivity() {
                             serverUrl = serverUrl,
                             apiKey    = apiKey,
                             onBack    = { nav.popBackStack() }
+                        )
+                    }
+
+                    composable("market") {
+                        MarketScreen(
+                            repo = (application as BoproApplication).marketRepo,
+                            onBack = { nav.popBackStack() }
                         )
                     }
 
