@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import au.com.harcourtapples.bopro.api.models.*
+import au.com.harcourtapples.bopro.repository.MarketList
 import au.com.harcourtapples.bopro.repository.MarketPricing
 import au.com.harcourtapples.bopro.repository.MarketRepository
 import java.util.UUID
@@ -27,13 +28,14 @@ import java.util.UUID
 @Composable
 internal fun InvoiceEditor(
     repo: MarketRepository,
+    trip: MarketTrip,
     invoice: MarketInvoice,
     data: MarketData?,
-    others: List<MarketInvoice>,
     onBack: () -> Unit,
     onFinish: () -> Unit,
     onDiscard: () -> Unit
 ) {
+    val others = trip.invoices
     var pickingSeller by remember { mutableStateOf(false) }
     var pickingItem by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
@@ -139,7 +141,9 @@ internal fun InvoiceEditor(
 
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { pickingItem = true }, modifier = Modifier.weight(1f)) { Text("Add item") }
+                    Button(onClick = { pickingItem = true }, modifier = Modifier.weight(1f)) { Text(
+                        MarketList.toBuyNow(trip).size.let { if (it > 0) "Add item ($it to buy)" else "Add item" }
+                    ) }
                     OutlinedButton(
                         onClick = {
                             repo.updateDraft { d ->
@@ -181,20 +185,21 @@ internal fun InvoiceEditor(
 
     if (pickingItem) ItemPicker(
         products = data?.products.orEmpty(),
-        onPick = { p ->
+        toBuy = MarketList.toBuyNow(trip),
+        onPick = { p, count ->
             repo.updateDraft { d ->
                 d.copy(lines = d.lines + MarketLine(
                     key = UUID.randomUUID().toString(), barcode = p.barcode, description = p.description,
-                    basis = p.basis, cartons = "1",
+                    basis = p.basis, cartons = count.toString(),
                     size = if (p.cartonSize > 0) MarketPricing.qty(p.cartonSize) else "",
                     taxRate = p.taxRate, currentSell = p.sellPrice, lastCost = p.costPrice
                 ))
             }
             pickingItem = false
         },
-        onNew = { name ->
+        onNew = { name, count ->
             repo.updateDraft { d ->
-                d.copy(lines = d.lines + MarketLine(key = UUID.randomUUID().toString(), description = name, cartons = "1"))
+                d.copy(lines = d.lines + MarketLine(key = UUID.randomUUID().toString(), description = name, cartons = count.toString()))
             }
             pickingItem = false
         },

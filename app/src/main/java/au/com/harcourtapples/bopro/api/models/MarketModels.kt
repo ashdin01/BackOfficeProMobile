@@ -75,7 +75,16 @@ data class MarketInvoice(
     val poNumber: String = ""
 )
 
+/** Something to buy: just how many cartons, whatever a carton holds. */
+data class MarketWanted(
+    val barcode: String? = null,        // null: typed in, not yet a product
+    val description: String = "",
+    val cartons: Int = 0,
+    val skipped: Boolean = false        // "not buying today"
+)
+
 data class MarketTrip(
+    val list: List<MarketWanted> = emptyList(),
     val draft: MarketInvoice? = null,
     val invoices: List<MarketInvoice> = emptyList(),
     val reportRefs: List<String> = emptyList(),   // "Confirm & send" waiting for the PC

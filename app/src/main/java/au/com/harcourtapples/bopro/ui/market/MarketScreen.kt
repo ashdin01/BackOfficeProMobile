@@ -5,17 +5,21 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import au.com.harcourtapples.bopro.api.models.*
+import au.com.harcourtapples.bopro.repository.MarketList
 import au.com.harcourtapples.bopro.repository.MarketPricing
 import au.com.harcourtapples.bopro.repository.MarketRepository
 import au.com.harcourtapples.bopro.repository.MarketSyncWorker
@@ -31,6 +35,8 @@ fun MarketScreen(repo: MarketRepository, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf(trip.draft != null) }
     var notice by remember { mutableStateOf("") }
+    var tab by rememberSaveable { mutableIntStateOf(0) }       // 0 list, 1 invoices
+    var building by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         notice = repo.refresh() ?: ""
@@ -49,7 +55,7 @@ fun MarketScreen(repo: MarketRepository, onBack: () -> Unit) {
     if (editing && draft != null) {
         BackHandler { editing = false }      // the invoice stays saved
         InvoiceEditor(
-            repo = repo, invoice = draft, data = data, others = trip.invoices,
+            repo = repo, trip = trip, invoice = draft, data = data,
             onBack = { editing = false },
             onFinish = { repo.finishDraft(); editing = false; send() },
             onDiscard = { repo.discardDraft(); editing = false }
@@ -57,7 +63,14 @@ fun MarketScreen(repo: MarketRepository, onBack: () -> Unit) {
         return
     }
 
+    if (building) {
+        BackHandler { building = false }
+        ListBuilder(repo = repo, trip = trip, data = data, onDone = { building = false })
+        return
+    }
+
     var confirmSend by remember { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<MarketInvoice?>(null) }
     val anyFailed = trip.invoices.any { it.status == MarketStatus.FAILED }
     val reportPending = trip.reportRefs.isNotEmpty()
@@ -79,22 +92,41 @@ fun MarketScreen(repo: MarketRepository, onBack: () -> Unit) {
         bottomBar = {
             Surface(shadowElevation = 8.dp) {
                 Column(Modifier.navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = { repo.startInvoice(); editing = true },
-                        enabled = data != null,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (draft != null) "Continue invoice" else "New invoice") }
-                    OutlinedButton(
-                        onClick = { confirmSend = true },
-                        enabled = trip.invoices.isNotEmpty() && draft == null && !anyFailed && !reportPending,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Confirm & send") }
+                    if (tab == 0) {
+                        Button(
+                            onClick = { building = true },
+                            enabled = data != null,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (trip.list.isEmpty()) "Make shopping list" else "Edit list") }
+                        if (trip.list.isNotEmpty()) TextButton(
+                            onClick = { clearing = true }, modifier = Modifier.fillMaxWidth()
+                        ) { Text("Clear list") }
+                    } else {
+                        Button(
+                            onClick = { repo.startInvoice(); editing = true },
+                            enabled = data != null,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (draft != null) "Continue invoice" else "New invoice") }
+                        OutlinedButton(
+                            onClick = { confirmSend = true },
+                            enabled = trip.invoices.isNotEmpty() && draft == null && !anyFailed && !reportPending,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Confirm & send") }
+                    }
                 }
             }
         }
     ) { padding ->
-        LazyColumn(
-            Modifier.padding(padding).fillMaxSize(),
+        Column(Modifier.padding(padding).fillMaxSize()) {
+        TabRow(selectedTabIndex = tab) {
+            val left = MarketList.toBuy(trip).size
+            Tab(selected = tab == 0, onClick = { tab = 0 },
+                text = { Text(if (left > 0) "Shopping list ($left)" else "Shopping list") })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Invoices") })
+        }
+        if (tab == 0) ShoppingListTab(repo, trip, Modifier.fillMaxSize())
+        else LazyColumn(
+            Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -146,12 +178,35 @@ fun MarketScreen(repo: MarketRepository, onBack: () -> Unit) {
                 }
             }
         }
+        }
     }
+
+    if (clearing) AlertDialog(
+        onDismissRequest = { clearing = false },
+        title = { Text("Clear the shopping list?") },
+        text = { Text("Invoices are not affected.") },
+        confirmButton = { TextButton(onClick = { clearing = false; repo.clearList() }) { Text("Clear") } },
+        dismissButton = { TextButton(onClick = { clearing = false }) { Text("Keep") } }
+    )
 
     if (confirmSend) AlertDialog(
         onDismissRequest = { confirmSend = false },
-        title = { Text("Finish this trip?") },
-        text = { Text("${trip.invoices.size} invoice(s). A PDF of changed sell prices is saved to the PC's Downloads.") },
+        title = {
+            Text(if (MarketList.toBuy(trip).isEmpty()) "Finish this trip?" else "Not everything is bought")
+        },
+        text = {
+            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                val missed = MarketList.toBuy(trip)
+                if (missed.isNotEmpty()) {
+                    missed.forEach {
+                        Text("• ${it.description} (${MarketPricing.qty(MarketList.remaining(it, trip))} ctn)",
+                            color = MaterialTheme.colorScheme.error)
+                    }
+                    Text("The list is cleared when you finish; these do not carry over.\n")
+                }
+                Text("${trip.invoices.size} invoice(s). A PDF of changed sell prices is saved to the PC's Downloads.")
+            }
+        },
         confirmButton = { TextButton(onClick = { confirmSend = false; repo.confirmTrip(); send() }) { Text("Confirm & send") } },
         dismissButton = { TextButton(onClick = { confirmSend = false }) { Text("Cancel") } }
     )
@@ -172,19 +227,20 @@ internal fun matches(product: MarketProduct, query: String): Boolean {
     return query.lowercase().split(' ').all { it in haystack }
 }
 
-/** Search the saved product list; market items come first. */
+/** Items still on the shopping list first, then the ticked items; search finds anything. */
 @Composable
 internal fun ItemPicker(
     products: List<MarketProduct>,
-    onPick: (MarketProduct) -> Unit,
-    onNew: (String) -> Unit,
+    toBuy: List<Pair<MarketWanted, Int>>,
+    onPick: (MarketProduct, Int) -> Unit,
+    onNew: (String, Int) -> Unit,
     onCancel: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     val shown = remember(query, products) {
         val q = query.trim()
-        val found = if (q.isEmpty()) products.filter { it.market } else products.filter { matches(it, q) }
-        found.sortedByDescending { it.market }.take(80)
+        if (q.isEmpty()) products.filter { it.market }
+        else products.filter { matches(it, q) }.sortedByDescending { it.market }.take(80)
     }
     AlertDialog(
         onDismissRequest = onCancel,
@@ -196,16 +252,29 @@ internal fun ItemPicker(
                     label = { Text("Search name or PLU") }, modifier = Modifier.fillMaxWidth()
                 )
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    if (query.isBlank()) items(toBuy) { (wanted, left) ->
+                        ListItem(
+                            modifier = Modifier.clickable {
+                                val product = products.find { it.barcode == wanted.barcode }
+                                if (product != null) onPick(product, left) else onNew(wanted.description, left)
+                            },
+                            headlineContent = { Text(wanted.description, fontWeight = FontWeight.Bold) },
+                            supportingContent = { Text("On your list: $left ctn") }
+                        )
+                        HorizontalDivider()
+                    }
                     items(shown, key = { it.barcode }) { p ->
                         ListItem(
-                            modifier = Modifier.clickable { onPick(p) },
+                            modifier = Modifier.clickable {
+                                onPick(p, toBuy.find { it.first.barcode == p.barcode }?.second ?: 1)
+                            },
                             headlineContent = { Text(p.description) },
                             supportingContent = { Text("$${MarketPricing.money(p.sellPrice)} / ${p.basis}") }
                         )
                         HorizontalDivider()
                     }
                     if (query.isNotBlank()) item {
-                        TextButton(onClick = { onNew(query.trim()) }) { Text("Add \"${query.trim()}\" as a new item") }
+                        TextButton(onClick = { onNew(query.trim(), 1) }) { Text("Add \"${query.trim()}\" as a new item") }
                     }
                 }
             }

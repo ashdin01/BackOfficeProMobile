@@ -9,7 +9,6 @@ import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.LocalShipping
-import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -24,7 +23,6 @@ import androidx.compose.ui.unit.dp
 fun HomeScreen(
     onStocktake: () -> Unit,
     onReceive: () -> Unit,
-    onOrderPrep: () -> Unit,
     onWarehouseOrder: () -> Unit,
     onMarket: () -> Unit,
     onStockCheck: () -> Unit,
@@ -82,17 +80,9 @@ fun HomeScreen(
             )
 
             FeatureCard(
-                icon = { Icon(Icons.Default.ShoppingCart, null, modifier = Modifier.size(40.dp)) },
-                title = "Prepare Order",
-                description = "Pick a supplier, count what's on hand,\nand build a market order from min/max levels.",
-                onClick = onOrderPrep,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            FeatureCard(
                 icon = { Icon(Icons.Default.Storefront, null, modifier = Modifier.size(40.dp)) },
                 title = "Market Buying",
-                description = "Enter market invoices: stock, cost and sell\nprices. Works without signal.",
+                description = "Make your shopping list, then enter\nmarket invoices. Works without signal.",
                 onClick = onMarket,
                 modifier = Modifier.fillMaxWidth()
             )

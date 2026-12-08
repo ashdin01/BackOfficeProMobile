@@ -63,6 +63,25 @@ class MarketRepository(context: Context, private val settings: SettingsStore) {
             t.reportRefs.isNotEmpty() || t.invoices.any { it.status == MarketStatus.WAITING }
         }
 
+    // ── Shopping list ────────────────────────────────────────────────────────
+
+    /** Set how many cartons of an item to buy; zero takes it off the list. */
+    fun setWanted(barcode: String?, description: String, cartons: Int) = updateTrip { t ->
+        val existing = t.list.find { MarketList.same(it, barcode, description) }
+        val list = when {
+            cartons <= 0 -> t.list.filter { it !== existing }
+            existing == null -> t.list + MarketWanted(barcode, description, cartons)
+            else -> t.list.map { if (it === existing) it.copy(cartons = cartons, skipped = false) else it }
+        }
+        t.copy(list = list)
+    }
+
+    fun setSkipped(wanted: MarketWanted, skipped: Boolean) = updateTrip { t ->
+        t.copy(list = t.list.map { if (it == wanted) it.copy(skipped = skipped) else it })
+    }
+
+    fun clearList() = updateTrip { it.copy(list = emptyList()) }
+
     // ── Editing ──────────────────────────────────────────────────────────────
 
     fun startInvoice() {
@@ -104,9 +123,12 @@ class MarketRepository(context: Context, private val settings: SettingsStore) {
         else t.copy(invoices = t.invoices - invoice, reportRefs = t.reportRefs - clientRef)
     }
 
-    /** "Confirm & send": ask for the price change sheet covering this trip's invoices. */
+    /**
+     * "Confirm & send": ask for the price change sheet covering this trip's invoices.
+     * The shopping list ends with the trip; unbought items do not carry over.
+     */
     fun confirmTrip() = updateTrip { t ->
-        t.copy(reportRefs = t.invoices.map { it.clientRef }, lastReport = "")
+        t.copy(reportRefs = t.invoices.map { it.clientRef }, lastReport = "", list = emptyList())
     }
 
     /** Show prices entered on this phone as current, even before the PC has them. */

@@ -1,0 +1,160 @@
+package au.com.harcourtapples.bopro.ui.market
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import au.com.harcourtapples.bopro.api.models.MarketData
+import au.com.harcourtapples.bopro.api.models.MarketTrip
+import au.com.harcourtapples.bopro.api.models.MarketWanted
+import au.com.harcourtapples.bopro.repository.MarketList
+import au.com.harcourtapples.bopro.repository.MarketPricing
+import au.com.harcourtapples.bopro.repository.MarketRepository
+
+private fun cartons(n: Double) = "${MarketPricing.qty(n)} ctn"
+
+/** The list tab: still to buy, bought, and not buying today. */
+@Composable
+internal fun ShoppingListTab(repo: MarketRepository, trip: MarketTrip, modifier: Modifier) {
+    val toBuy = MarketList.toBuy(trip)
+    val bought = trip.list.filter { !it.skipped && MarketList.remaining(it, trip) <= 0 }
+    val skipped = trip.list.filter { it.skipped }
+
+    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 16.dp)) {
+        if (trip.list.isEmpty()) item {
+            Text("Nothing on the list yet. Make it in the shop before you leave.", Modifier.padding(16.dp))
+        }
+        if (toBuy.isNotEmpty()) item { Heading("STILL TO BUY (${toBuy.size})") }
+        items(toBuy) { w ->
+            val done = MarketList.bought(w, trip)
+            ListItem(
+                headlineContent = { Text(w.description, fontWeight = FontWeight.Medium) },
+                supportingContent = {
+                    Text(
+                        cartons(MarketList.remaining(w, trip)) +
+                            if (done > 0) "  (${MarketPricing.qty(done)} of ${w.cartons} bought)" else ""
+                    )
+                },
+                trailingContent = { TextButton(onClick = { repo.setSkipped(w, true) }) { Text("Not buying") } }
+            )
+            HorizontalDivider()
+        }
+        if (bought.isNotEmpty()) item { Heading("BOUGHT (${bought.size})") }
+        items(bought) { w -> DoneRow(w, "✓ " + cartons(MarketList.bought(w, trip))) }
+        if (skipped.isNotEmpty()) item { Heading("NOT BUYING (${skipped.size})") }
+        items(skipped) { w ->
+            DoneRow(w, cartons(w.cartons.toDouble())) {
+                TextButton(onClick = { repo.setSkipped(w, false) }) { Text("Put back") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Heading(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp)
+    )
+}
+
+@Composable
+private fun DoneRow(wanted: MarketWanted, detail: String, action: @Composable () -> Unit = {}) {
+    ListItem(
+        headlineContent = {
+            Text(
+                wanted.description, textDecoration = TextDecoration.LineThrough,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        supportingContent = { Text(detail) },
+        trailingContent = action
+    )
+    HorizontalDivider()
+}
+
+/** Every item ticked for ordering, with a carton counter. Search finds any other product. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ListBuilder(repo: MarketRepository, trip: MarketTrip, data: MarketData?, onDone: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val products = data?.products.orEmpty()
+    val q = query.trim()
+    val shown = remember(q, products) {
+        if (q.isEmpty()) products.filter { it.market }
+        else products.filter { matches(it, q) }.sortedByDescending { it.market }.take(80)
+    }
+    val typedIn = trip.list.filter { it.barcode == null }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Shopping list") },
+                navigationIcon = {
+                    IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                }
+            )
+        },
+        bottomBar = {
+            Surface(shadowElevation = 8.dp) {
+                Column(Modifier.imePadding().navigationBarsPadding().padding(12.dp)) {
+                    Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) {
+                        Text("Done — ${trip.list.size} item(s)")
+                    }
+                }
+            }
+        }
+    ) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            OutlinedTextField(
+                value = query, onValueChange = { query = it }, singleLine = true,
+                label = { Text("Search") }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+            )
+            LazyColumn {
+                items(shown, key = { it.barcode }) { p ->
+                    val count = trip.list.find { it.barcode == p.barcode }?.cartons ?: 0
+                    CounterRow(p.description, count) { repo.setWanted(p.barcode, p.description, it) }
+                }
+                if (q.isEmpty()) items(typedIn) { w ->
+                    CounterRow(w.description, w.cartons) { repo.setWanted(null, w.description, it) }
+                }
+                if (q.isNotEmpty()) item {
+                    TextButton(onClick = { repo.setWanted(null, q, 1); query = "" }) {
+                        Text("Add \"$q\" to the list as a new item")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CounterRow(name: String, count: Int, onChange: (Int) -> Unit) {
+    ListItem(
+        headlineContent = { Text(name, fontWeight = if (count > 0) FontWeight.Bold else FontWeight.Normal) },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { onChange(count - 1) }, enabled = count > 0) {
+                    Icon(Icons.Default.Remove, "One less")
+                }
+                Text(
+                    if (count > 0) count.toString() else "–", textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.titleLarge, modifier = Modifier.width(36.dp)
+                )
+                IconButton(onClick = { onChange(count + 1) }) { Icon(Icons.Default.Add, "One more") }
+            }
+        }
+    )
+    HorizontalDivider()
+}
