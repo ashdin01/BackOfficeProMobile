@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import au.com.harcourtapples.bopro.api.models.*
+import au.com.harcourtapples.bopro.repository.BuyUnit
 import au.com.harcourtapples.bopro.repository.MarketList
 import au.com.harcourtapples.bopro.repository.MarketPricing
 import au.com.harcourtapples.bopro.repository.MarketRepository
@@ -190,8 +191,9 @@ internal fun InvoiceEditor(
             repo.updateDraft { d ->
                 d.copy(lines = d.lines + MarketLine(
                     key = UUID.randomUUID().toString(), barcode = p.barcode, description = p.description,
-                    basis = p.basis, cartons = count.toString(),
-                    size = if (p.cartonSize > 0) MarketPricing.qty(p.cartonSize) else "",
+                    basis = p.basis, cartons = count.toString(), buyUnit = p.buyUnit,
+                    size = BuyUnit.fixedSize(p.buyUnit)?.toString()
+                        ?: if (p.cartonSize > 0) MarketPricing.qty(p.cartonSize) else "",
                     taxRate = p.taxRate, currentSell = p.sellPrice, lastCost = p.costPrice
                 ))
             }
@@ -271,12 +273,30 @@ private fun LineCard(line: MarketLine, onChange: ((MarketLine) -> MarketLine) ->
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Field("Ctns", line.cartons, KeyboardType.Decimal, Modifier.weight(1f)) { v -> onChange { it.copy(cartons = v) } }
-                Field("Size ${line.basis}", line.size, KeyboardType.Decimal, Modifier.weight(1f)) { v -> onChange { it.copy(size = v) } }
-                Field(if (line.taxRate > 0) "Ctn $ ex" else "Ctn $", line.price, KeyboardType.Decimal, Modifier.weight(1.2f)) { v ->
-                    onChange { it.copy(price = v) }
+            // What this seller sells it as; the stock still counts in kg or each.
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                BuyUnit.ALL.forEach { name ->
+                    FilterChip(
+                        selected = line.buyUnit == name,
+                        onClick = {
+                            onChange {
+                                it.copy(buyUnit = name, size = BuyUnit.fixedSize(name)?.toString() ?: it.size)
+                            }
+                        },
+                        label = { Text(BuyUnit.label(name)) }
+                    )
                 }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Field(BuyUnit.plural(line.buyUnit, 2.0), line.cartons, KeyboardType.Decimal, Modifier.weight(1f)) { v ->
+                    onChange { it.copy(cartons = v) }
+                }
+                Field("Size ${line.basis}", line.size, KeyboardType.Decimal, Modifier.weight(1f)) { v ->
+                    // A dec is always ten: typing over it changes nothing.
+                    onChange { if (BuyUnit.fixedSize(it.buyUnit) == null) it.copy(size = v) else it }
+                }
+                Field("${line.buyUnit} $" + if (line.taxRate > 0) " ex" else "", line.price,
+                    KeyboardType.Decimal, Modifier.weight(1.2f)) { v -> onChange { it.copy(price = v) } }
             }
             if (cost != null) Text(
                 "Cost $${MarketPricing.money(cost)}/${line.basis}" +

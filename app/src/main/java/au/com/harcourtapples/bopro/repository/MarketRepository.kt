@@ -139,7 +139,8 @@ class MarketRepository(context: Context, private val settings: SettingsStore) {
             p.copy(
                 sellPrice = MarketPricing.num(line.sell) ?: p.sellPrice,
                 costPrice = MarketPricing.unitCost(line) ?: p.costPrice,
-                cartonSize = MarketPricing.num(line.size) ?: p.cartonSize
+                cartonSize = MarketPricing.num(line.size) ?: p.cartonSize,
+                buyUnit = line.buyUnit
             )
         }
         val names = if (invoice.isCash && invoice.vendorName.isNotBlank())
@@ -244,7 +245,8 @@ class MarketRepository(context: Context, private val settings: SettingsStore) {
                 // overwrites a price set at the shop in the meantime.
                 newSell = MarketPricing.num(l.sell)?.takeIf {
                     l.barcode != null && MarketPricing.round2(it) != MarketPricing.round2(l.currentSell)
-                }
+                },
+                buyUnit = l.buyUnit
             )
         },
         charges = i.charges.map { c ->

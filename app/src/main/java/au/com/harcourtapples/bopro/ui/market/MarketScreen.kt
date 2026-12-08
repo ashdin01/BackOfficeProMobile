@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import au.com.harcourtapples.bopro.api.models.*
+import au.com.harcourtapples.bopro.repository.BuyUnit
 import au.com.harcourtapples.bopro.repository.MarketList
 import au.com.harcourtapples.bopro.repository.MarketPricing
 import au.com.harcourtapples.bopro.repository.MarketRepository
@@ -124,7 +125,7 @@ fun MarketScreen(repo: MarketRepository, onBack: () -> Unit) {
                 text = { Text(if (left > 0) "Shopping list ($left)" else "Shopping list") })
             Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Invoices") })
         }
-        if (tab == 0) ShoppingListTab(repo, trip, Modifier.fillMaxSize())
+        if (tab == 0) ShoppingListTab(repo, trip, data, Modifier.fillMaxSize())
         else LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
@@ -199,7 +200,8 @@ fun MarketScreen(repo: MarketRepository, onBack: () -> Unit) {
                 val missed = MarketList.toBuy(trip)
                 if (missed.isNotEmpty()) {
                     missed.forEach {
-                        Text("• ${it.description} (${MarketPricing.qty(MarketList.remaining(it, trip))} ctn)",
+                        val left = MarketList.remaining(it, trip)
+                        Text("• ${it.description} (${amount(it, left, data)})",
                             color = MaterialTheme.colorScheme.error)
                     }
                     Text("The list is cleared when you finish; these do not carry over.\n")
@@ -259,7 +261,10 @@ internal fun ItemPicker(
                                 if (product != null) onPick(product, left) else onNew(wanted.description, left)
                             },
                             headlineContent = { Text(wanted.description, fontWeight = FontWeight.Bold) },
-                            supportingContent = { Text("On your list: $left ctn") }
+                            supportingContent = {
+                                val unit = products.find { it.barcode == wanted.barcode }?.buyUnit ?: "Carton"
+                                Text("On your list: $left ${BuyUnit.plural(unit, left.toDouble())}")
+                            }
                         )
                         HorizontalDivider()
                     }

@@ -26,7 +26,8 @@ data class MarketProduct(
     @SerializedName("cost_price")  val costPrice: Double = 0.0,
     @SerializedName("tax_rate")    val taxRate: Double = 0.0,
     val market: Boolean = false,
-    @SerializedName("carton_size") val cartonSize: Double = 0.0
+    @SerializedName("carton_size") val cartonSize: Double = 0.0,
+    @SerializedName("buy_unit")    val buyUnit: String = "Carton"
 )
 
 // ── What is typed on the phone (kept as text so half-typed values survive) ───
@@ -42,7 +43,8 @@ data class MarketLine(
     val sell: String? = null,           // null: sell price left alone
     val taxRate: Double = 0.0,
     val currentSell: Double = 0.0,
-    val lastCost: Double = 0.0
+    val lastCost: Double = 0.0,
+    val buyUnit: String = "Carton"
 )
 
 data class MarketCharge(
@@ -75,7 +77,7 @@ data class MarketInvoice(
     val poNumber: String = ""
 )
 
-/** Something to buy: just how many cartons, whatever a carton holds. */
+/** Something to buy: just how many (cartons, trays, bins...), whatever each holds. */
 data class MarketWanted(
     val barcode: String? = null,        // null: typed in, not yet a product
     val description: String = "",
@@ -100,7 +102,8 @@ data class MarketLineRequest(
     val cartons: Double,
     @SerializedName("carton_size")  val cartonSize: Double,
     @SerializedName("carton_price") val cartonPrice: Double,
-    @SerializedName("new_sell")     val newSell: Double?
+    @SerializedName("new_sell")     val newSell: Double?,
+    @SerializedName("buy_unit")     val buyUnit: String
 )
 
 data class MarketChargeRequest(

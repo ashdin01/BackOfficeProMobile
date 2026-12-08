@@ -18,15 +18,20 @@ import androidx.compose.ui.unit.dp
 import au.com.harcourtapples.bopro.api.models.MarketData
 import au.com.harcourtapples.bopro.api.models.MarketTrip
 import au.com.harcourtapples.bopro.api.models.MarketWanted
+import au.com.harcourtapples.bopro.repository.BuyUnit
 import au.com.harcourtapples.bopro.repository.MarketList
 import au.com.harcourtapples.bopro.repository.MarketPricing
 import au.com.harcourtapples.bopro.repository.MarketRepository
 
-private fun cartons(n: Double) = "${MarketPricing.qty(n)} ctn"
+/** "1 Bin", "3 Trays": named from how the product was last bought. */
+internal fun amount(wanted: MarketWanted, count: Double, data: MarketData?): String {
+    val unit = data?.products?.find { it.barcode == wanted.barcode }?.buyUnit ?: "Carton"
+    return "${MarketPricing.qty(count)} ${BuyUnit.plural(unit, count)}"
+}
 
 /** The list tab: still to buy, bought, and not buying today. */
 @Composable
-internal fun ShoppingListTab(repo: MarketRepository, trip: MarketTrip, modifier: Modifier) {
+internal fun ShoppingListTab(repo: MarketRepository, trip: MarketTrip, data: MarketData?, modifier: Modifier) {
     val toBuy = MarketList.toBuy(trip)
     val bought = trip.list.filter { !it.skipped && MarketList.remaining(it, trip) <= 0 }
     val skipped = trip.list.filter { it.skipped }
@@ -42,7 +47,7 @@ internal fun ShoppingListTab(repo: MarketRepository, trip: MarketTrip, modifier:
                 headlineContent = { Text(w.description, fontWeight = FontWeight.Medium) },
                 supportingContent = {
                     Text(
-                        cartons(MarketList.remaining(w, trip)) +
+                        amount(w, MarketList.remaining(w, trip), data) +
                             if (done > 0) "  (${MarketPricing.qty(done)} of ${w.cartons} bought)" else ""
                     )
                 },
@@ -51,10 +56,10 @@ internal fun ShoppingListTab(repo: MarketRepository, trip: MarketTrip, modifier:
             HorizontalDivider()
         }
         if (bought.isNotEmpty()) item { Heading("BOUGHT (${bought.size})") }
-        items(bought) { w -> DoneRow(w, "✓ " + cartons(MarketList.bought(w, trip))) }
+        items(bought) { w -> DoneRow(w, "✓ " + amount(w, MarketList.bought(w, trip), data)) }
         if (skipped.isNotEmpty()) item { Heading("NOT BUYING (${skipped.size})") }
         items(skipped) { w ->
-            DoneRow(w, cartons(w.cartons.toDouble())) {
+            DoneRow(w, amount(w, w.cartons.toDouble(), data)) {
                 TextButton(onClick = { repo.setSkipped(w, false) }) { Text("Put back") }
             }
         }
@@ -84,7 +89,7 @@ private fun DoneRow(wanted: MarketWanted, detail: String, action: @Composable ()
     HorizontalDivider()
 }
 
-/** Every item ticked for ordering, with a carton counter. Search finds any other product. */
+/** Every item ticked for ordering, with a counter. Search finds any other product. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ListBuilder(repo: MarketRepository, trip: MarketTrip, data: MarketData?, onDone: () -> Unit) {
@@ -124,7 +129,7 @@ internal fun ListBuilder(repo: MarketRepository, trip: MarketTrip, data: MarketD
             LazyColumn {
                 items(shown, key = { it.barcode }) { p ->
                     val count = trip.list.find { it.barcode == p.barcode }?.cartons ?: 0
-                    CounterRow(p.description, count) { repo.setWanted(p.barcode, p.description, it) }
+                    CounterRow("${p.description}  (${p.buyUnit})", count) { repo.setWanted(p.barcode, p.description, it) }
                 }
                 if (q.isEmpty()) items(typedIn) { w ->
                     CounterRow(w.description, w.cartons) { repo.setWanted(null, w.description, it) }
