@@ -5,7 +5,7 @@ package au.com.harcourtapples.bopro.repository
  * change both together. Dec measures have a set size.
  */
 object BuyUnit {
-    val ALL = listOf("Carton", "Tray", "Bin", "Bag", "Half-Dec", "Dec")
+    val ALL = listOf("Carton", "Box", "Tray", "Punnet", "Bag", "Bin", "Bunch", "Half-Dec", "Dec")
 
     fun fixedSize(name: String): Int? = when (name) {
         "Dec" -> 10
@@ -15,5 +15,9 @@ object BuyUnit {
 
     fun label(name: String): String = fixedSize(name)?.let { "$name ($it)" } ?: name
 
-    fun plural(name: String, count: Double): String = if (count == 1.0) name else name + "s"
+    fun plural(name: String, count: Double): String = when {
+        count == 1.0 -> name
+        name == "Box" || name == "Bunch" -> name + "es"
+        else -> name + "s"
+    }
 }

@@ -8,7 +8,30 @@ data class MarketData(
     @SerializedName("as_of")        val asOf: String = "",
     val sellers: List<MarketSeller> = emptyList(),
     @SerializedName("vendor_names") val vendorNames: List<String> = emptyList(),
-    val products: List<MarketProduct> = emptyList()
+    val products: List<MarketProduct> = emptyList(),
+    @SerializedName("order_suppliers") val orderSuppliers: List<MarketSupplier> = emptyList(),
+    @SerializedName("open_orders")     val openOrders: List<MarketOrder> = emptyList()
+)
+
+/** A supplier that can be sent an order. */
+data class MarketSupplier(val id: Int = 0, val name: String = "")
+
+/** A draft or sent purchase order still waiting for its invoice. */
+data class MarketOrder(
+    @SerializedName("po_id")         val poId: Int = 0,
+    @SerializedName("po_number")     val poNumber: String = "",
+    val status: String = "",
+    @SerializedName("supplier_id")   val supplierId: Int = 0,
+    @SerializedName("supplier_name") val supplierName: String = "",
+    val lines: List<MarketOrderLine> = emptyList()
+)
+
+data class MarketOrderLine(
+    val barcode: String = "",
+    val description: String = "",
+    val packs: Double = 0.0,
+    @SerializedName("pack_size") val packSize: Double = 0.0,
+    @SerializedName("buy_unit")  val buyUnit: String = "Carton"
 )
 
 data class MarketSeller(
@@ -27,7 +50,8 @@ data class MarketProduct(
     @SerializedName("tax_rate")    val taxRate: Double = 0.0,
     val market: Boolean = false,
     @SerializedName("carton_size") val cartonSize: Double = 0.0,
-    @SerializedName("buy_unit")    val buyUnit: String = "Carton"
+    @SerializedName("buy_unit")    val buyUnit: String = "Carton",
+    @SerializedName("supplier_id") val supplierId: Int = 0     // default supplier
 )
 
 // ── What is typed on the phone (kept as text so half-typed values survive) ───
@@ -44,7 +68,8 @@ data class MarketLine(
     val taxRate: Double = 0.0,
     val currentSell: Double = 0.0,
     val lastCost: Double = 0.0,
-    val buyUnit: String = "Carton"
+    val buyUnit: String = "Carton",
+    val fromOrder: Boolean = false      // filled in from a purchase order
 )
 
 data class MarketCharge(
@@ -74,7 +99,9 @@ data class MarketInvoice(
     val status: String = MarketStatus.WAITING,
     val attempted: Boolean = false,     // a send was tried, so the PC may already have it
     val error: String = "",
-    val poNumber: String = ""
+    val poNumber: String = "",
+    val poId: Int? = null,              // the order this invoice answers
+    val orderNumber: String = ""
 )
 
 /** Something to buy: just how many (cartons, trays, bins...), whatever each holds. */
@@ -82,7 +109,8 @@ data class MarketWanted(
     val barcode: String? = null,        // null: typed in, not yet a product
     val description: String = "",
     val cartons: Int = 0,
-    val skipped: Boolean = false        // "not buying today"
+    val skipped: Boolean = false,       // "not buying today"
+    val supplierId: Int? = null         // who to order from today; null: default, 0: at the market
 )
 
 data class MarketTrip(
@@ -115,6 +143,7 @@ data class MarketChargeRequest(
 
 data class MarketInvoiceRequest(
     @SerializedName("client_ref")      val clientRef: String,
+    @SerializedName("po_id")           val poId: Int?,
     @SerializedName("supplier_id")     val supplierId: Int,
     @SerializedName("vendor_name")     val vendorName: String,
     @SerializedName("invoice_number")  val invoiceNumber: String,
@@ -123,6 +152,23 @@ data class MarketInvoiceRequest(
     val lines: List<MarketLineRequest>,
     val charges: List<MarketChargeRequest>
 )
+
+data class MarketOrderRequestLine(val barcode: String, val packs: Int)
+
+data class MarketOrderRequest(
+    @SerializedName("supplier_id") val supplierId: Int,
+    val lines: List<MarketOrderRequestLine>
+)
+
+data class MarketOrdersRequest(val orders: List<MarketOrderRequest>)
+
+data class MarketDraft(
+    @SerializedName("po_number")     val poNumber: String = "",
+    @SerializedName("supplier_name") val supplierName: String = "",
+    @SerializedName("line_count")    val lineCount: Int = 0
+)
+
+data class MarketOrdersResponse(val drafts: List<MarketDraft> = emptyList())
 
 data class MarketInvoiceResponse(@SerializedName("po_number") val poNumber: String = "")
 

@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import au.com.harcourtapples.bopro.api.models.*
 import au.com.harcourtapples.bopro.repository.BuyUnit
 import au.com.harcourtapples.bopro.repository.MarketList
+import au.com.harcourtapples.bopro.repository.MarketOrders
 import au.com.harcourtapples.bopro.repository.MarketPricing
 import au.com.harcourtapples.bopro.repository.MarketRepository
 import java.util.UUID
@@ -87,6 +88,11 @@ internal fun InvoiceEditor(
                     OutlinedButton(onClick = { pickingSeller = true }, modifier = Modifier.fillMaxWidth()) {
                         Text(invoice.sellerName.ifBlank { "Choose seller" })
                     }
+                    if (invoice.orderNumber.isNotBlank()) Text(
+                        "Filled from ${invoice.orderNumber}. Change what was supplied, remove what " +
+                            "wasn't, and enter the prices.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     if (invoice.isCash) {
                         Field("Seller's name", invoice.vendorName, KeyboardType.Text, Modifier.fillMaxWidth()) { v ->
                             repo.updateDraft { it.copy(vendorName = v) }
@@ -164,12 +170,16 @@ internal fun InvoiceEditor(
         text = {
             LazyColumn(Modifier.heightIn(max = 400.dp)) {
                 items(data?.sellers.orEmpty(), key = { it.id }) { s ->
+                    val order = MarketOrders.waiting(trip.copy(draft = null), data).firstOrNull { it.supplierId == s.id }
+                    val orderText: (@Composable () -> Unit)? =
+                        if (order != null) { { Text("Order ${order.poNumber}") } } else null
                     ListItem(
                         modifier = Modifier.clickable {
-                            repo.updateDraft { it.copy(supplierId = s.id, sellerName = s.name, isCash = s.isCash) }
+                            repo.chooseSeller(s)
                             pickingSeller = false
                         },
-                        headlineContent = { Text(s.name) }
+                        headlineContent = { Text(s.name) },
+                        supportingContent = orderText
                     )
                     HorizontalDivider()
                 }

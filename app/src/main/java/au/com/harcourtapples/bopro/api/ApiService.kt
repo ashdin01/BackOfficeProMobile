@@ -82,6 +82,9 @@ interface ApiService {
     @POST("api/v1/market/invoices")
     suspend fun postMarketInvoice(@Body request: MarketInvoiceRequest): Response<MarketInvoiceResponse>
 
+    @POST("api/v1/market/orders")
+    suspend fun postMarketOrders(@Body request: MarketOrdersRequest): Response<MarketOrdersResponse>
+
     @POST("api/v1/market/price-changes")
     suspend fun postMarketPriceChanges(@Body request: MarketReportRequest): Response<MarketReportResponse>
 

@@ -20,6 +20,7 @@ import au.com.harcourtapples.bopro.api.models.MarketTrip
 import au.com.harcourtapples.bopro.api.models.MarketWanted
 import au.com.harcourtapples.bopro.repository.BuyUnit
 import au.com.harcourtapples.bopro.repository.MarketList
+import au.com.harcourtapples.bopro.repository.MarketOrders
 import au.com.harcourtapples.bopro.repository.MarketPricing
 import au.com.harcourtapples.bopro.repository.MarketRepository
 
@@ -46,9 +47,11 @@ internal fun ShoppingListTab(repo: MarketRepository, trip: MarketTrip, data: Mar
             ListItem(
                 headlineContent = { Text(w.description, fontWeight = FontWeight.Medium) },
                 supportingContent = {
+                    val from = MarketOrders.orderedFrom(w.barcode, data)
                     Text(
                         amount(w, MarketList.remaining(w, trip), data) +
-                            if (done > 0) "  (${MarketPricing.qty(done)} of ${w.cartons} bought)" else ""
+                            (if (done > 0) "  (${MarketPricing.qty(done)} of ${w.cartons} bought)" else "") +
+                            (if (from.isNotEmpty()) "\nOrdered: $from" else "")
                     )
                 },
                 trailingContent = { TextButton(onClick = { repo.setSkipped(w, true) }) { Text("Not buying") } }

@@ -82,6 +82,66 @@ class MarketRepository(context: Context, private val settings: SettingsStore) {
 
     fun clearList() = updateTrip { it.copy(list = emptyList()) }
 
+    fun setOrderSupplier(wanted: MarketWanted, supplierId: Int) = updateTrip { t ->
+        t.copy(list = t.list.map { if (it == wanted) it.copy(supplierId = supplierId) else it })
+    }
+
+    /**
+     * Make the draft purchase orders on the PC match the list. The whole list goes each
+     * time, so it is safe to repeat. Returns what to tell the user.
+     */
+    suspend fun sendOrders(): String = try {
+        val data = _data.value
+        val orders = _trip.value.list
+            .filter { !it.skipped && it.barcode != null }
+            .groupBy { MarketOrders.supplierFor(it, data) }
+            .filterKeys { it > 0 }
+            .map { (supplierId, items) ->
+                MarketOrderRequest(supplierId, items.map { MarketOrderRequestLine(it.barcode!!, it.cartons) })
+            }
+        val resp = api().postMarketOrders(MarketOrdersRequest(orders))
+        val body = resp.body()
+        if (resp.isSuccessful && body != null) {
+            refresh()
+            if (body.drafts.isEmpty()) "No new draft orders were needed."
+            else "Draft orders on the PC, to check and send:\n" +
+                body.drafts.joinToString("\n") { "${it.poNumber}  ${it.supplierName} (${it.lineCount} item(s))" }
+        } else if (resp.code() == 404) "BackOfficePro on the PC needs updating first."
+        else "Not sent: ${message(resp)}"
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        "Can't reach the shop PC. Try again on the shop Wi-Fi."
+    }
+
+    /** Choose the seller on the open invoice, filling in what was ordered from them. */
+    fun chooseSeller(seller: MarketSeller) {
+        val data = _data.value
+        updateTrip { t ->
+            val draft = t.draft ?: return@updateTrip t
+            // Lines filled in for a previously chosen seller, and not yet priced, go.
+            val kept = draft.lines.filterNot { it.fromOrder && it.price.isBlank() }
+            val order = MarketOrders.waiting(t.copy(draft = null), data)
+                .firstOrNull { it.supplierId == seller.id }
+            val added = order?.lines.orEmpty()
+                .filter { line -> kept.none { it.barcode == line.barcode } }
+                .mapNotNull { line ->
+                    val p = data?.products?.find { it.barcode == line.barcode } ?: return@mapNotNull null
+                    MarketLine(
+                        key = UUID.randomUUID().toString(), barcode = p.barcode, description = p.description,
+                        basis = p.basis, cartons = MarketPricing.qty(line.packs), buyUnit = line.buyUnit,
+                        size = BuyUnit.fixedSize(line.buyUnit)?.toString() ?: MarketPricing.qty(line.packSize),
+                        taxRate = p.taxRate, currentSell = p.sellPrice, lastCost = p.costPrice,
+                        fromOrder = true
+                    )
+                }
+            t.copy(draft = draft.copy(
+                supplierId = seller.id, sellerName = seller.name, isCash = seller.isCash,
+                lines = kept + added, poId = order?.poId, orderNumber = order?.poNumber ?: ""
+            ))
+        }
+    }
+
     // ── Editing ──────────────────────────────────────────────────────────────
 
     fun startInvoice() {
@@ -175,6 +235,7 @@ class MarketRepository(context: Context, private val settings: SettingsStore) {
     /** Send whatever is queued. True when nothing is left to send. */
     suspend fun sync(): Boolean = sending.withLock {
         if (!hasPending) return@withLock true
+        var sentAny = false
         try {
             val api = api()
             for (invoice in _trip.value.invoices.filter { it.status == MarketStatus.WAITING }) {
@@ -183,14 +244,18 @@ class MarketRepository(context: Context, private val settings: SettingsStore) {
                 replace(current.copy(attempted = true))
                 val resp = api.postMarketInvoice(toRequest(current))
                 when {
-                    resp.isSuccessful -> replace(current.copy(
-                        status = MarketStatus.SENT, attempted = true, error = "",
-                        poNumber = resp.body()?.poNumber ?: ""))
+                    resp.isSuccessful -> {
+                        sentAny = true
+                        replace(current.copy(
+                            status = MarketStatus.SENT, attempted = true, error = "",
+                            poNumber = resp.body()?.poNumber ?: ""))
+                    }
                     resp.code() == 400 || resp.code() == 409 -> replace(current.copy(
                         status = MarketStatus.FAILED, attempted = true, error = message(resp)))
                     else -> return@withLock false
                 }
             }
+            if (sentAny) refresh()      // drop the orders just received from the open list
             sendReport(api)
         } catch (e: CancellationException) {
             throw e
@@ -228,6 +293,7 @@ class MarketRepository(context: Context, private val settings: SettingsStore) {
 
     private fun toRequest(i: MarketInvoice) = MarketInvoiceRequest(
         clientRef = i.clientRef,
+        poId = i.poId,
         supplierId = i.supplierId,
         vendorName = i.vendorName.trim(),
         invoiceNumber = i.invoiceNumber.trim(),

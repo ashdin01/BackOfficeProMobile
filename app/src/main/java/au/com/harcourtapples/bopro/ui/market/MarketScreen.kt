@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import au.com.harcourtapples.bopro.api.models.*
 import au.com.harcourtapples.bopro.repository.BuyUnit
 import au.com.harcourtapples.bopro.repository.MarketList
+import au.com.harcourtapples.bopro.repository.MarketOrders
 import au.com.harcourtapples.bopro.repository.MarketPricing
 import au.com.harcourtapples.bopro.repository.MarketRepository
 import au.com.harcourtapples.bopro.repository.MarketSyncWorker
@@ -38,6 +39,7 @@ fun MarketScreen(repo: MarketRepository, onBack: () -> Unit) {
     var notice by remember { mutableStateOf("") }
     var tab by rememberSaveable { mutableIntStateOf(0) }       // 0 list, 1 invoices
     var building by remember { mutableStateOf(false) }
+    var ordering by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         notice = repo.refresh() ?: ""
@@ -70,6 +72,12 @@ fun MarketScreen(repo: MarketRepository, onBack: () -> Unit) {
         return
     }
 
+    if (ordering) {
+        BackHandler { ordering = false }
+        SendOrders(repo = repo, trip = trip, data = data, onDone = { ordering = false })
+        return
+    }
+
     var confirmSend by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<MarketInvoice?>(null) }
@@ -99,6 +107,9 @@ fun MarketScreen(repo: MarketRepository, onBack: () -> Unit) {
                             enabled = data != null,
                             modifier = Modifier.fillMaxWidth()
                         ) { Text(if (trip.list.isEmpty()) "Make shopping list" else "Edit list") }
+                        if (trip.list.isNotEmpty() || data?.openOrders.orEmpty().isNotEmpty()) OutlinedButton(
+                            onClick = { ordering = true }, modifier = Modifier.fillMaxWidth()
+                        ) { Text("Send orders") }
                         if (trip.list.isNotEmpty()) TextButton(
                             onClick = { clearing = true }, modifier = Modifier.fillMaxWidth()
                         ) { Text("Clear list") }
@@ -193,7 +204,8 @@ fun MarketScreen(repo: MarketRepository, onBack: () -> Unit) {
     if (confirmSend) AlertDialog(
         onDismissRequest = { confirmSend = false },
         title = {
-            Text(if (MarketList.toBuy(trip).isEmpty()) "Finish this trip?" else "Not everything is bought")
+            Text(if (MarketList.toBuy(trip).isEmpty() && MarketOrders.waiting(trip, data).isEmpty()) "Finish this trip?"
+                else "Not everything is in")
         },
         text = {
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
@@ -205,6 +217,14 @@ fun MarketScreen(repo: MarketRepository, onBack: () -> Unit) {
                             color = MaterialTheme.colorScheme.error)
                     }
                     Text("The list is cleared when you finish; these do not carry over.\n")
+                }
+                val noInvoice = MarketOrders.waiting(trip, data)
+                if (noInvoice.isNotEmpty()) {
+                    Text("Orders with no invoice entered:")
+                    noInvoice.forEach {
+                        Text("• ${it.poNumber} ${it.supplierName}", color = MaterialTheme.colorScheme.error)
+                    }
+                    Text("They stay open on the PC.\n")
                 }
                 Text("${trip.invoices.size} invoice(s). A PDF of changed sell prices is saved to the PC's Downloads.")
             }
